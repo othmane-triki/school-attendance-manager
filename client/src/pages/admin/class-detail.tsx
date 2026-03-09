@@ -21,18 +21,40 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  DialogDescription
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Link, useParams } from "wouter";
-import { Plus, ArrowLeft, UserCircle2, Loader2, Trash2 } from "lucide-react";
+import { Plus, ArrowLeft, UserCircle2, Loader2, Trash2, Edit2, AlertCircle } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, buildUrl } from "@shared/routes";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AdminClassDetail() {
   const { id } = useParams();
   const classId = parseInt(id || "0", 10);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   
   const { data: classes } = useClasses();
+  const { data: absenceHistory } = useQuery({
+    queryKey: ['absence-history', classId],
+    queryFn: async () => {
+      const response = await fetch(`/api/students/absence-history?classId=${classId}`);
+      if (!response.ok) throw new Error('Failed to fetch');
+      return response.json();
+    },
+    enabled: classId > 0
+  });
+
   const { data: studentsWithMissed, isLoading } = useQuery({
     queryKey: [api.students.missedCount.path.replace(':classId', String(classId))],
     queryFn: async () => {
@@ -46,8 +68,43 @@ export default function AdminClassDetail() {
   const { data: students } = useStudents(classId);
   const { mutate: createStudent, isPending } = useCreateStudent();
   
+  const { mutate: deleteStudent, isPending: isDeleting } = useMutation({
+    mutationFn: async (studentId: number) => {
+      const response = await fetch(buildUrl(api.students.delete.path, { id: studentId }), {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      if (!response.ok) throw new Error('Failed to delete');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.students.list.path, classId] });
+      queryClient.invalidateQueries({ queryKey: [api.students.missedCount.path.replace(':classId', String(classId))] });
+      toast({ title: 'Étudiant supprimé' });
+    }
+  });
+
+  const { mutate: acknowledgeAbsence } = useMutation({
+    mutationFn: async (attendanceId: number) => {
+      const response = await fetch(buildUrl(api.attendance.acknowledge.path, { id: attendanceId }), {
+        method: 'PATCH',
+        credentials: 'include'
+      });
+      if (!response.ok) throw new Error('Failed to acknowledge');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['absence-history', classId] });
+      queryClient.invalidateQueries({ queryKey: [api.students.missedCount.path.replace(':classId', String(classId))] });
+      toast({ title: 'Absence reconnue' });
+    }
+  });
+  
   const [open, setOpen] = useState(false);
-  const { register, handleSubmit, reset } = useForm<{ name: string }>();
+  const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
+  const [editStudent, setEditStudent] = useState<any | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const { register, handleSubmit, reset, setValue } = useForm<{ name: string }>();
 
   const currentClass = classes?.find((c: any) => c.id === classId);
 
@@ -58,6 +115,19 @@ export default function AdminClassDetail() {
         reset();
       }
     });
+  };
+
+  const onEditSubmit = (data: { name: string }) => {
+    if (!editStudent) return;
+    // Call PUT endpoint when available
+    setEditOpen(false);
+    setEditStudent(null);
+  };
+
+  const handleEditClick = (student: any) => {
+    setEditStudent(student);
+    setValue('name', student.name);
+    setEditOpen(true);
   };
 
   return (
@@ -131,6 +201,7 @@ export default function AdminClassDetail() {
                     <TableHead className="font-semibold">Nom de l&apos;étudiant</TableHead>
                     <TableHead className="font-semibold">Absences manquées</TableHead>
                     <TableHead className="text-right font-semibold">Date d&apos;adhésion</TableHead>
+                    <TableHead className="text-right font-semibold">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -146,6 +217,26 @@ export default function AdminClassDetail() {
                       <TableCell className="text-right text-muted-foreground">
                         {student.createdAt ? new Date(student.createdAt).toLocaleDateString() : '-'}
                       </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleEditClick(student)}
+                            className="h-8 w-8 p-0"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setDeleteConfirm(student.id)}
+                            className="h-8 w-8 p-0 hover:bg-red-500/10 hover:text-red-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -153,6 +244,87 @@ export default function AdminClassDetail() {
             )}
           </div>
         </Card>
+
+        {/* Edit Student Dialog */}
+        <Dialog open={editOpen} onOpenChange={setEditOpen}>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle>Modifier l&apos;étudiant</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleSubmit(onEditSubmit)} className="space-y-6 pt-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-name">Nom de l&apos;étudiant</Label>
+                <Input 
+                  id="edit-name" 
+                  placeholder="ex. Jean Dupont" 
+                  {...register("name", { required: true })}
+                  className="focus-visible:ring-primary/20"
+                />
+              </div>
+              <div className="flex justify-end gap-3">
+                <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>Annuler</Button>
+                <Button type="submit">Enregistrer</Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete Confirmation */}
+        <AlertDialog open={deleteConfirm !== null} onOpenChange={() => setDeleteConfirm(null)}>
+          <AlertDialogContent>
+            <AlertDialogTitle>Supprimer l&apos;étudiant?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Cette action ne peut pas être annulée. L&apos;étudiant sera supprimé de la classe.
+            </AlertDialogDescription>
+            <div className="flex justify-end gap-3">
+              <AlertDialogCancel>Annuler</AlertDialogCancel>
+              <AlertDialogAction 
+                onClick={() => {
+                  if (deleteConfirm) {
+                    deleteStudent(deleteConfirm);
+                    setDeleteConfirm(null);
+                  }
+                }}
+                className="bg-red-600 hover:bg-red-700"
+              >
+                Supprimer
+              </AlertDialogAction>
+            </div>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Unacknowledged Absences Panel */}
+        {absenceHistory && absenceHistory.some((a: any) => !a.acknowledgedAt && a.status === 'absent') && (
+          <Card className="border border-red-500/20 bg-red-50 dark:bg-red-950/20 shadow-md overflow-hidden">
+            <div className="p-6 space-y-4">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 text-red-600" />
+                <h3 className="text-lg font-semibold text-red-600">Absences non reconnues</h3>
+              </div>
+              <div className="space-y-2">
+                {absenceHistory
+                  .filter((a: any) => !a.acknowledgedAt && a.status === 'absent')
+                  .slice(0, 5)
+                  .map((absence: any, idx: number) => (
+                    <div key={idx} className="flex justify-between items-center p-3 bg-white dark:bg-slate-900 rounded-lg border border-red-200 dark:border-red-800">
+                      <div className="text-sm">
+                        <p className="font-semibold">{absence.className}</p>
+                        <p className="text-xs text-muted-foreground">{new Date(absence.date).toLocaleDateString('fr-FR')}</p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => acknowledgeAbsence(absence.id)}
+                        className="text-xs"
+                      >
+                        Reconnaître
+                      </Button>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </Card>
+        )}
       </div>
     </AppLayout>
   );

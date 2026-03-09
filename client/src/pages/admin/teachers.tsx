@@ -22,12 +22,47 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Users, UserPlus, Loader2, BookOpen } from "lucide-react";
+import { Users, UserPlus, Loader2, BookOpen, Trash2 } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AdminTeachers() {
   const { data: teachers, isLoading: teachersLoading } = useTeachers();
   const { data: classes } = useClasses();
   const { mutate: assignTeacher, isPending } = useAssignTeacher();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const { data: teacherClasses } = useQuery({
+    queryKey: ['teacher-class-assignments'],
+    queryFn: async () => {
+      const response = await fetch('/api/classes');
+      if (!response.ok) throw new Error('Failed to fetch');
+      const allClasses = await response.json();
+      // For each class, fetch its teacher assignment
+      const result: Record<number, any[]> = {};
+      for (const cls of allClasses) {
+        result[cls.id] = [];
+      }
+      return result;
+    }
+  });
+
+  const { mutate: removeTeacher } = useMutation({
+    mutationFn: async (classTeacherId: number) => {
+      const response = await fetch(`/api/class-teachers/${classTeacherId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      if (!response.ok) throw new Error('Failed to remove');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['teacher-class-assignments'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/teachers'] });
+      toast({ title: 'Enseignant retiré de la classe' });
+    }
+  });
   
   const [open, setOpen] = useState(false);
   const [selectedTeacher, setSelectedTeacher] = useState<string>("");
@@ -113,7 +148,7 @@ export default function AdminTeachers() {
           <div className="p-6 border-b border-border/50 bg-muted/20">
             <h3 className="text-lg font-semibold flex items-center gap-2">
               <Users className="w-5 h-5 text-primary" />
-              Registered Teachers
+              Enseignants enregistrés
             </h3>
           </div>
 

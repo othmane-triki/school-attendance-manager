@@ -15,8 +15,9 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { Link, useParams } from "wouter";
-import { ArrowLeft, Save, Loader2, CheckCircle2, XCircle, Clock } from "lucide-react";
+import { ArrowLeft, Save, Loader2, CheckCircle2, XCircle, Clock, AlertCircle } from "lucide-react";
 import { format } from "date-fns";
+import { useQuery } from "@tanstack/react-query";
 
 type AttendanceStatus = "present" | "absent" | "late";
 
@@ -31,6 +32,15 @@ export default function TeacherAttendance() {
 
   const { data: students, isLoading: studentsLoading } = useStudents(classId);
   const { data: attendanceHistory, isLoading: attendanceLoading } = useAttendance(classId, selectedDate);
+  const { data: allAbsences } = useQuery({
+    queryKey: ['all-absences', classId],
+    queryFn: async () => {
+      const response = await fetch(`/api/classes/${classId}/attendance?date=${todayStr}`);
+      if (!response.ok) throw new Error('Failed to fetch');
+      return response.json();
+    },
+    enabled: classId > 0
+  });
   const { mutate: saveBulk, isPending: isSaving } = useMarkAttendanceBulk();
 
   // Local state to track selections before saving
@@ -62,6 +72,20 @@ export default function TeacherAttendance() {
   };
 
   const handleSave = () => {
+    // Validate that date is not in the future
+    const selectedDateObj = new Date(selectedDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    if (selectedDateObj > today) {
+      toast({
+        title: "Date invalide",
+        description: "Vous ne pouvez pas marquer la présence pour les dates futures.",
+        variant: "destructive"
+      });
+      return;
+    }
+
     const payload = {
       classId,
       date: selectedDate,
@@ -74,8 +98,8 @@ export default function TeacherAttendance() {
     saveBulk(payload, {
       onSuccess: () => {
         toast({
-          title: "Attendance Saved",
-          description: `Successfully recorded attendance for ${selectedDate}`,
+          title: "Présence enregistrée",
+          description: `Présence enregistrée avec succès pour le ${selectedDate}`,
         });
       }
     });
@@ -94,8 +118,8 @@ export default function TeacherAttendance() {
               </Button>
             </Link>
             <div>
-              <h2 className="text-3xl font-display font-bold tracking-tight">Record Attendance</h2>
-              <p className="text-muted-foreground">Select date and mark student status.</p>
+              <h2 className="text-3xl font-display font-bold tracking-tight">Enregistrer la présence</h2>
+              <p className="text-muted-foreground">Sélectionnez la date et marquez le statut de l&apos;étudiant.</p>
             </div>
           </div>
           
@@ -108,7 +132,7 @@ export default function TeacherAttendance() {
             />
             <Button onClick={handleSave} disabled={isSaving || isLoading} className="shadow-md">
               {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-              Save Roster
+              Enregistrer
             </Button>
           </div>
         </div>
@@ -117,26 +141,29 @@ export default function TeacherAttendance() {
           {isLoading ? (
             <div className="p-16 flex flex-col items-center justify-center text-muted-foreground">
               <Loader2 className="w-10 h-10 animate-spin mb-4 text-primary" />
-              <p>Loading roster data...</p>
+              <p>Chargement des données...</p>
             </div>
           ) : students?.length === 0 ? (
              <div className="p-12 text-center text-muted-foreground">
-               This class has no students assigned yet.
+               Cette classe n&apos;a pas encore d&apos;étudiants assignés.
              </div>
           ) : (
             <Table>
               <TableHeader className="bg-muted/30">
                 <TableRow>
-                  <TableHead className="w-[300px] font-semibold text-base">Student Name</TableHead>
-                  <TableHead className="font-semibold text-base text-center">Status</TableHead>
+                  <TableHead className="w-[300px] font-semibold text-base">Nom de l&apos;étudiant</TableHead>
+                  <TableHead className="font-semibold text-base text-center">Statut</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {students?.map((student: any) => {
                   const currentStatus = records[student.id] || "present";
+                  const hasUnacknowledgedAbsence = allAbsences?.some((a: any) => 
+                    a.studentId === student.id && a.status === 'absent' && !a.acknowledgedAt
+                  );
                   
                   return (
-                    <TableRow key={student.id} className="hover:bg-transparent">
+                    <TableRow key={student.id} className={`hover:bg-transparent ${hasUnacknowledgedAbsence ? 'bg-red-50 dark:bg-red-950/20' : ''}`}>
                       <TableCell className="font-semibold text-lg py-4">
                         {student.name}
                       </TableCell>
@@ -151,7 +178,7 @@ export default function TeacherAttendance() {
                             }`}
                           >
                             <CheckCircle2 className="w-5 h-5" />
-                            <span className="hidden sm:inline">Present</span>
+                            <span className="hidden sm:inline">Présent</span>
                           </button>
                           
                           <button
@@ -175,7 +202,7 @@ export default function TeacherAttendance() {
                             }`}
                           >
                             <Clock className="w-5 h-5" />
-                            <span className="hidden sm:inline">Late</span>
+                            <span className="hidden sm:inline">Retard</span>
                           </button>
                         </div>
                       </TableCell>
