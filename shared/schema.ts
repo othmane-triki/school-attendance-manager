@@ -37,6 +37,7 @@ export const attendance = pgTable("attendance", {
   teacherId: varchar("teacher_id").notNull().references(() => users.id),
   date: date("date").notNull(), // YYYY-MM-DD
   status: text("status").notNull(), // 'present', 'absent', 'late'
+  acknowledgedAt: timestamp("acknowledged_at"), // When admin acknowledged the absence
 });
 
 export const classesRelations = relations(classes, ({ many }) => ({

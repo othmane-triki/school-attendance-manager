@@ -48,6 +48,46 @@ export const api = {
         201: z.any(),
         400: errorSchemas.validation,
       }
+    },
+    get: {
+      method: 'GET' as const,
+      path: '/api/students/:id' as const,
+      responses: {
+        200: z.any(),
+        404: errorSchemas.notFound,
+      }
+    },
+    update: {
+      method: 'PUT' as const,
+      path: '/api/students/:id' as const,
+      input: z.object({ name: z.string() }),
+      responses: {
+        200: z.any(),
+        400: errorSchemas.validation,
+        404: errorSchemas.notFound,
+      }
+    },
+    delete: {
+      method: 'DELETE' as const,
+      path: '/api/students/:id' as const,
+      responses: {
+        204: z.void(),
+        404: errorSchemas.notFound,
+      }
+    },
+    absenceHistory: {
+      method: 'GET' as const,
+      path: '/api/students/:id/absence-history' as const,
+      responses: {
+        200: z.array(z.any()),
+      }
+    },
+    missedCount: {
+      method: 'GET' as const,
+      path: '/api/classes/:classId/students-missed-count' as const,
+      responses: {
+        200: z.array(z.any()),
+      }
     }
   },
   teachers: {
@@ -73,6 +113,14 @@ export const api = {
         201: z.any(),
         400: errorSchemas.validation,
       }
+    },
+    removeAssignment: {
+      method: 'DELETE' as const,
+      path: '/api/class-teachers/:id' as const,
+      responses: {
+        204: z.void(),
+        404: errorSchemas.notFound,
+      }
     }
   },
   attendance: {
@@ -97,6 +145,14 @@ export const api = {
       responses: {
         200: z.object({ success: z.boolean() }),
         400: errorSchemas.validation,
+      }
+    },
+    acknowledge: {
+      method: 'PATCH' as const,
+      path: '/api/attendance/:id/acknowledge' as const,
+      responses: {
+        200: z.any(),
+        404: errorSchemas.notFound,
       }
     }
   },

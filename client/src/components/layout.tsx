@@ -26,13 +26,13 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const isTeacher = roleData?.role === "teacher";
 
   const adminItems = [
-    { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
+    { title: "Tableau de bord", url: "/admin", icon: LayoutDashboard },
     { title: "Classes", url: "/admin/classes", icon: BookOpen },
-    { title: "Teachers", url: "/admin/teachers", icon: Users },
+    { title: "Enseignants", url: "/admin/teachers", icon: Users },
   ];
 
   const teacherItems = [
-    { title: "My Classes", url: "/teacher", icon: BookOpen },
+    { title: "Mes classes", url: "/teacher", icon: BookOpen },
   ];
 
   const items = isAdmin ? adminItems : isTeacher ? teacherItems : [];
@@ -46,7 +46,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center">
                 <CheckCircle className="w-5 h-5" />
               </div>
-              <span className="font-display font-bold text-lg">AbsenceApp</span>
+              <span className="font-display font-bold text-lg">PrésenceManager</span>
             </div>
             
             <SidebarGroup>
