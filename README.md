@@ -66,31 +66,4 @@ npm run dev
 
 The application will be available at `http://localhost:5000`.
 
-## Pushing to your GitHub Account
 
-If you want to push this project to your own GitHub account, follow these steps:
-
-1. **Create a new repository on GitHub:**
-   - Go to your GitHub account (https://github.com/new).
-   - Name your repository (e.g., `school-attendance-manager`).
-   - Leave the repository empty (Do NOT initialize with a README, .gitignore, or license).
-   - Click "Create repository".
-
-2. **Connect your local project to GitHub:**
-   Open your terminal, ensure you are in the project root (`c:\Users\user\Downloads\School-Attendance-Manager\School-Attendance-Manager`), and run the following commands:
-
-   *(If your project is not already a Git repository, initialize it first by running `git init`)*
-
-   ```bash
-   git add .
-   git commit -m "Initial project setup"
-   ```
-
-   *(Link to your new repository and push - replace `<your-username>` with your GitHub username and `<repo-name>` with the name you chose):*
-   ```bash
-   git remote add origin https://github.com/<your-username>/<repo-name>.git
-   git branch -M main
-   git push -u origin main
-   ```
-
-   *If it asks for credentials, follow the prompts to authorize via the browser or enter your personal access token.*
