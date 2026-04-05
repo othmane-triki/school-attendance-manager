@@ -1,9 +1,8 @@
 import { z } from 'zod';
-import { 
-  insertClassSchema, 
-  insertStudentSchema, 
+import {
+  insertClassSchema,
+  insertStudentSchema,
   insertClassTeacherSchema,
-  insertUserRoleSchema
 } from './schema';
 
 export const errorSchemas = {
@@ -29,6 +28,13 @@ export const api = {
       responses: {
         201: z.any(),
         400: errorSchemas.validation,
+      }
+    },
+    delete: {
+      method: 'DELETE' as const,
+      path: '/api/classes/:id' as const,
+      responses: {
+        204: z.any(),
       }
     }
   },
@@ -87,6 +93,13 @@ export const api = {
       path: '/api/classes/:classId/students-missed-count' as const,
       responses: {
         200: z.array(z.any()),
+      }
+    },
+    acknowledgeAll: {
+      method: 'PATCH' as const,
+      path: '/api/students/:id/acknowledge-all' as const,
+      responses: {
+        200: z.object({ success: z.boolean() }),
       }
     }
   },

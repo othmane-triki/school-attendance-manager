@@ -1,22 +1,23 @@
 import { db } from "./db";
-import { 
-  classes, students, classTeachers, attendance, userRoles, users,
-  type Class, type Student, type ClassTeacher, type Attendance, type UserRole, type User,
-  type CreateClassRequest, type CreateStudentRequest, type CreateClassTeacherRequest, type CreateUserRoleRequest
+import {
+  classes, students, classTeachers, attendance, users,
+  type Class, type Student, type ClassTeacher, type Attendance, type User, type UpsertUser,
+  type CreateClassRequest, type CreateStudentRequest, type CreateClassTeacherRequest
 } from "@shared/schema";
 import { eq, and, sql, desc, not, isNull } from "drizzle-orm";
 
 export interface IStorage {
-  // Roles
-  getUserRole(userId: string): Promise<UserRole | undefined>;
-  setUserRole(userId: string, request: CreateUserRoleRequest): Promise<UserRole>;
-  
-  // Users (Teachers)
+  // Users and Auth
+  getUser(id: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(user: UpsertUser): Promise<User>;
+  updateProfile(id: string, data: { name?: string; profileImage?: string }): Promise<User>;
   getTeachers(): Promise<User[]>;
 
   // Classes
   getClasses(): Promise<Class[]>;
   createClass(request: CreateClassRequest): Promise<Class>;
+  deleteClass(id: number): Promise<void>;
   getTeacherClasses(teacherId: string): Promise<Class[]>;
 
   // Students
@@ -25,6 +26,7 @@ export interface IStorage {
   getStudent(id: number): Promise<Student | undefined>;
   updateStudent(id: number, name: string): Promise<Student>;
   deleteStudent(id: number): Promise<boolean>;
+  acknowledgeStudentAbsences(studentId: number): Promise<boolean>;
   getStudentsWithMissedCount(classId: number): Promise<any[]>;
 
   // Class Teachers
@@ -39,37 +41,34 @@ export interface IStorage {
 }
 
 export class DatabaseStorage implements IStorage {
-  async getUserRole(userId: string): Promise<UserRole | undefined> {
-    const [role] = await db.select().from(userRoles).where(eq(userRoles.userId, userId));
-    return role;
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
   }
 
-  async setUserRole(userId: string, request: CreateUserRoleRequest): Promise<UserRole> {
-    const [role] = await db
-      .insert(userRoles)
-      .values({ userId, role: request.role })
-      .onConflictDoUpdate({
-        target: userRoles.userId,
-        set: { role: request.role }
-      })
-      .returning();
-    return role;
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user;
+  }
+
+  async createUser(user: UpsertUser): Promise<User> {
+    const [newUser] = await db.insert(users).values(user).returning();
+    return newUser;
+  }
+
+  async updateProfile(id: string, data: { name?: string; profileImage?: string }): Promise<User> {
+    const updateData: Record<string, any> = { updatedAt: new Date() };
+    if (data.name !== undefined) updateData.name = data.name;
+    if (data.profileImage !== undefined) updateData.profileImage = data.profileImage;
+    const [updated] = await db.update(users).set(updateData).where(eq(users.id, id)).returning();
+    return updated;
   }
 
   async getTeachers(): Promise<User[]> {
     return await db
-      .select({
-        id: users.id,
-        email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        profileImageUrl: users.profileImageUrl,
-        createdAt: users.createdAt,
-        updatedAt: users.updatedAt
-      })
+      .select()
       .from(users)
-      .innerJoin(userRoles, eq(users.id, userRoles.userId))
-      .where(eq(userRoles.role, 'teacher'));
+      .where(eq(users.role, 'teacher'));
   }
 
   async getClasses(): Promise<Class[]> {
@@ -81,13 +80,26 @@ export class DatabaseStorage implements IStorage {
     return newClass;
   }
 
+  async deleteClass(id: number): Promise<void> {
+    // Delete attendance records for students in this class
+    await db.delete(attendance).where(
+      sql`${attendance.studentId} IN (SELECT id FROM ${students} WHERE class_id = ${id})`
+    );
+    // Delete students in this class
+    await db.delete(students).where(eq(students.classId, id));
+    // Delete class-teacher assignments
+    await db.delete(classTeachers).where(eq(classTeachers.classId, id));
+    // Finally delete the class
+    await db.delete(classes).where(eq(classes.id, id));
+  }
+
   async getTeacherClasses(teacherId: string): Promise<Class[]> {
     const records = await db
       .select({ class: classes })
       .from(classTeachers)
       .innerJoin(classes, eq(classTeachers.classId, classes.id))
       .where(eq(classTeachers.teacherId, teacherId));
-    
+
     return records.map(r => r.class);
   }
 
@@ -111,7 +123,23 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteStudent(id: number): Promise<boolean> {
+    // First delete all attendance records for this student (cascade)
+    await db.delete(attendance).where(eq(attendance.studentId, id));
+    // Then delete the student
     await db.delete(students).where(eq(students.id, id));
+    return true;
+  }
+
+  async acknowledgeStudentAbsences(studentId: number): Promise<boolean> {
+    await db.update(attendance)
+      .set({ acknowledgedAt: new Date() })
+      .where(
+        and(
+          eq(attendance.studentId, studentId),
+          eq(attendance.status, 'absent'),
+          sql`${attendance.acknowledgedAt} IS NULL`
+        )
+      );
     return true;
   }
 
@@ -176,7 +204,7 @@ export class DatabaseStorage implements IStorage {
         status: attendance.status,
         acknowledgedAt: attendance.acknowledgedAt,
         className: classes.name,
-        teacherName: sql`COALESCE(${users.firstName}, '') || ' ' || COALESCE(${users.lastName}, '')`
+        teacherName: users.name
       })
       .from(attendance)
       .innerJoin(classes, eq(attendance.classId, classes.id))
@@ -187,7 +215,7 @@ export class DatabaseStorage implements IStorage {
 
   async markBulkAttendance(teacherId: string, request: any): Promise<boolean> {
     const { classId, date, records } = request;
-    
+
     const attendanceRecords = records.map((r: any) => ({
       studentId: r.studentId,
       classId,
@@ -206,7 +234,7 @@ export class DatabaseStorage implements IStorage {
     if (attendanceRecords.length > 0) {
       await db.insert(attendance).values(attendanceRecords);
     }
-    
+
     return true;
   }
 
@@ -220,5 +248,4 @@ export class DatabaseStorage implements IStorage {
   }
 }
 
-import { sql } from "drizzle-orm";
 export const storage = new DatabaseStorage();

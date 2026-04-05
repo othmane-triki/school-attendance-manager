@@ -10,22 +10,22 @@ export default function AdminDashboard() {
 
   const stats = [
     {
-      title: "Total Classes",
+      title: "Total des classes",
       value: classes?.length || 0,
       icon: BookOpen,
       color: "text-blue-500",
       bg: "bg-blue-500/10"
     },
     {
-      title: "Registered Teachers",
+      title: "Professeurs inscrits",
       value: teachers?.length || 0,
       icon: Users,
       color: "text-emerald-500",
       bg: "bg-emerald-500/10"
     },
     {
-      title: "Active Term",
-      value: "Fall 2024",
+      title: "Année scolaire",
+      value: new Date().getFullYear(),
       icon: School,
       color: "text-amber-500",
       bg: "bg-amber-500/10"
@@ -36,8 +36,8 @@ export default function AdminDashboard() {
     <AppLayout>
       <div className="space-y-8 animate-in fade-in duration-500">
         <div>
-          <h2 className="text-3xl font-display font-bold tracking-tight">Overview</h2>
-          <p className="text-muted-foreground mt-1">Manage your school's infrastructure from one place.</p>
+          <h2 className="text-3xl font-display font-bold tracking-tight">Vue d&apos;ensemble</h2>
+          <p className="text-muted-foreground mt-1">Gérez l&apos;infrastructure de votre école depuis un seul endroit.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -58,9 +58,9 @@ export default function AdminDashboard() {
 
         <Card className="p-8 border border-border/50 shadow-sm text-center py-16 bg-gradient-to-b from-card to-muted/20">
           <School className="w-16 h-16 mx-auto text-muted-foreground/30 mb-4" />
-          <h3 className="text-xl font-display font-semibold mb-2">Welcome to the Admin Portal</h3>
+          <h3 className="text-xl font-display font-semibold mb-2">Bienvenue sur le portail Gestionnaire</h3>
           <p className="text-muted-foreground max-w-md mx-auto">
-            Use the sidebar to navigate to Classes to start building your school's structure, or Teachers to assign staff to specific courses.
+            Utilisez la barre latérale pour accéder aux Classes et construire la structure de votre école, ou aux Professeurs pour assigner le personnel aux cours.
           </p>
         </Card>
       </div>

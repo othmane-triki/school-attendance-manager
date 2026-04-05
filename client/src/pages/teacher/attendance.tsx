@@ -25,17 +25,17 @@ export default function TeacherAttendance() {
   const { id } = useParams();
   const classId = parseInt(id || "0", 10);
   const { toast } = useToast();
-  
+
   // Format today's date for the input default YYYY-MM-DD
   const todayStr = format(new Date(), "yyyy-MM-dd");
   const [selectedDate, setSelectedDate] = useState(todayStr);
 
   const { data: students, isLoading: studentsLoading } = useStudents(classId);
   const { data: attendanceHistory, isLoading: attendanceLoading } = useAttendance(classId, selectedDate);
-  const { data: allAbsences } = useQuery({
-    queryKey: ['all-absences', classId],
+  const { data: studentsWithMissed } = useQuery({
+    queryKey: ['students-missed-count', classId],
     queryFn: async () => {
-      const response = await fetch(`/api/classes/${classId}/attendance?date=${todayStr}`);
+      const response = await fetch(`/api/classes/${classId}/students-missed-count`);
       if (!response.ok) throw new Error('Failed to fetch');
       return response.json();
     },
@@ -50,7 +50,7 @@ export default function TeacherAttendance() {
   useEffect(() => {
     if (students && attendanceHistory) {
       const newRecords: Record<number, AttendanceStatus> = {};
-      
+
       // Default everyone to present initially if no history
       students.forEach((s: any) => {
         newRecords[s.id] = "present";
@@ -62,7 +62,7 @@ export default function TeacherAttendance() {
           newRecords[record.studentId] = record.status as AttendanceStatus;
         }
       });
-      
+
       setRecords(newRecords);
     }
   }, [students, attendanceHistory, selectedDate]);
@@ -76,7 +76,7 @@ export default function TeacherAttendance() {
     const selectedDateObj = new Date(selectedDate);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    
+
     if (selectedDateObj > today) {
       toast({
         title: "Date invalide",
@@ -122,10 +122,10 @@ export default function TeacherAttendance() {
               <p className="text-muted-foreground">Sélectionnez la date et marquez le statut de l&apos;étudiant.</p>
             </div>
           </div>
-          
+
           <div className="flex items-center gap-4 bg-card p-2 rounded-xl border shadow-sm">
-            <Input 
-              type="date" 
+            <Input
+              type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
               className="border-none bg-transparent w-[160px] font-medium"
@@ -144,9 +144,9 @@ export default function TeacherAttendance() {
               <p>Chargement des données...</p>
             </div>
           ) : students?.length === 0 ? (
-             <div className="p-12 text-center text-muted-foreground">
-               Cette classe n&apos;a pas encore d&apos;étudiants assignés.
-             </div>
+            <div className="p-12 text-center text-muted-foreground">
+              Cette classe n&apos;a pas encore d&apos;étudiants assignés.
+            </div>
           ) : (
             <Table>
               <TableHeader className="bg-muted/30">
@@ -158,36 +158,40 @@ export default function TeacherAttendance() {
               <TableBody>
                 {students?.map((student: any) => {
                   const currentStatus = records[student.id] || "present";
-                  const hasUnacknowledgedAbsence = allAbsences?.some((a: any) => 
-                    a.studentId === student.id && a.status === 'absent' && !a.acknowledgedAt
-                  );
-                  
+
+                  // Find if this specific student has unacknowledged absences from the missedCount endpoint
+                  const missedData = studentsWithMissed?.find((s: any) => s.id === student.id);
+                  const hasUnacknowledgedAbsence = missedData?.unacknowledgedAbsences > 0;
+
                   return (
                     <TableRow key={student.id} className={`hover:bg-transparent ${hasUnacknowledgedAbsence ? 'bg-red-50 dark:bg-red-950/20' : ''}`}>
                       <TableCell className="font-semibold text-lg py-4">
-                        {student.name}
+                        <div className="flex items-center gap-2">
+                          {student.name}
+                          {hasUnacknowledgedAbsence && (
+                            <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center justify-center gap-2 sm:gap-4">
                           <button
                             onClick={() => handleStatusChange(student.id, "present")}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-full border-2 transition-all font-semibold ${
-                              currentStatus === "present" 
-                                ? "bg-emerald-500/10 border-emerald-500 text-emerald-700 shadow-sm scale-105" 
-                                : "border-transparent hover:bg-muted text-muted-foreground"
-                            }`}
+                            className={`flex items-center gap-2 px-4 py-2 rounded-full border-2 transition-all font-semibold ${currentStatus === "present"
+                              ? "bg-emerald-500/10 border-emerald-500 text-emerald-700 shadow-sm scale-105"
+                              : "border-transparent hover:bg-muted text-muted-foreground"
+                              }`}
                           >
                             <CheckCircle2 className="w-5 h-5" />
                             <span className="hidden sm:inline">Présent</span>
                           </button>
-                          
+
                           <button
                             onClick={() => handleStatusChange(student.id, "absent")}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-full border-2 transition-all font-semibold ${
-                              currentStatus === "absent" 
-                                ? "bg-red-500/10 border-red-500 text-red-700 shadow-sm scale-105" 
-                                : "border-transparent hover:bg-muted text-muted-foreground"
-                            }`}
+                            className={`flex items-center gap-2 px-4 py-2 rounded-full border-2 transition-all font-semibold ${currentStatus === "absent"
+                              ? "bg-red-500/10 border-red-500 text-red-700 shadow-sm scale-105"
+                              : "border-transparent hover:bg-muted text-muted-foreground"
+                              }`}
                           >
                             <XCircle className="w-5 h-5" />
                             <span className="hidden sm:inline">Absent</span>
@@ -195,11 +199,10 @@ export default function TeacherAttendance() {
 
                           <button
                             onClick={() => handleStatusChange(student.id, "late")}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-full border-2 transition-all font-semibold ${
-                              currentStatus === "late" 
-                                ? "bg-amber-500/10 border-amber-500 text-amber-700 shadow-sm scale-105" 
-                                : "border-transparent hover:bg-muted text-muted-foreground"
-                            }`}
+                            className={`flex items-center gap-2 px-4 py-2 rounded-full border-2 transition-all font-semibold ${currentStatus === "late"
+                              ? "bg-amber-500/10 border-amber-500 text-amber-700 shadow-sm scale-105"
+                              : "border-transparent hover:bg-muted text-muted-foreground"
+                              }`}
                           >
                             <Clock className="w-5 h-5" />
                             <span className="hidden sm:inline">Retard</span>

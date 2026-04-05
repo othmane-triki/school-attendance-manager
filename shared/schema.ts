@@ -6,10 +6,6 @@ import { users } from "./models/auth";
 
 export * from "./models/auth";
 
-export const userRoles = pgTable("user_roles", {
-  userId: varchar("user_id").primaryKey().references(() => users.id),
-  role: text("role").notNull(), // 'admin', 'teacher'
-});
 
 export const classes = pgTable("classes", {
   id: serial("id").primaryKey(),
@@ -54,11 +50,7 @@ export const studentsRelations = relations(students, ({ one, many }) => ({
   attendance: many(attendance),
 }));
 
-export const usersRelations = relations(users, ({ one, many }) => ({
-  role: one(userRoles, {
-    fields: [users.id],
-    references: [userRoles.userId],
-  }),
+export const usersRelations = relations(users, ({ many }) => ({
   classes: many(classTeachers),
   attendance: many(attendance),
 }));
@@ -94,17 +86,13 @@ export const insertClassSchema = createInsertSchema(classes).omit({ id: true, cr
 export const insertStudentSchema = createInsertSchema(students).omit({ id: true, createdAt: true });
 export const insertClassTeacherSchema = createInsertSchema(classTeachers).omit({ id: true });
 export const insertAttendanceSchema = createInsertSchema(attendance).omit({ id: true });
-export const insertUserRoleSchema = createInsertSchema(userRoles);
-
 // Types
 export type Class = typeof classes.$inferSelect;
 export type Student = typeof students.$inferSelect;
 export type ClassTeacher = typeof classTeachers.$inferSelect;
 export type Attendance = typeof attendance.$inferSelect;
-export type UserRole = typeof userRoles.$inferSelect;
 
 export type CreateClassRequest = z.infer<typeof insertClassSchema>;
 export type CreateStudentRequest = z.infer<typeof insertStudentSchema>;
 export type CreateClassTeacherRequest = z.infer<typeof insertClassTeacherSchema>;
 export type CreateAttendanceRequest = z.infer<typeof insertAttendanceSchema>;
-export type CreateUserRoleRequest = z.infer<typeof insertUserRoleSchema>;
